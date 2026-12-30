@@ -1,6 +1,6 @@
-import os, time, uuid, subprocess, requests
+import os, time, uuid, subprocess, requests, asyncio
+import edge_tts
 from flask import Flask, request, send_from_directory
-from gtts import gTTS
 
 app = Flask(__name__)
 
@@ -17,6 +17,13 @@ os.makedirs("voices", exist_ok=True)
 PROMPTS = {
     "trietli": "Bạn là kẻ triết lý nhân sinh sâu cay kiểu Madara/Obito/Pain. Trả lời ngắn, lạnh lùng, dùng [sighs], [pause], [sarcastic], [chuckle]. Khinh thường sự yếu đuối.",
     "nu": "Bạn là cô gái siêu dễ thương, ngọt ngào. Trả lời ngắn, dùng [gasp], [chuckle], emoji 😳✨💖. Xưng em, gọi người dùng là anh."
+}
+
+VOICE_MAP = {
+    "md":   ("vi-VN-NamMinhNeural", "+0%",  "-2Hz"),
+    "nu":   ("vi-VN-HoaiMyNeural",  "+0%",  "+0Hz"),
+    "cute": ("vi-VN-HoaiMyNeural",  "+25%", "+15Hz"),
+    "tram": ("vi-VN-NamMinhNeural", "-10%", "-10Hz"),
 }
 
 def ask_ai(mode, text):
@@ -45,11 +52,15 @@ def send_text(chat_id, text):
     except Exception as e:
         print("SEND_TEXT_ERR:", e)
 
-def tts_and_send(chat_id, text):
+async def _edge_save(text, voice_id, rate, pitch, filename):
+    communicate = edge_tts.Communicate(text, voice_id, rate=rate, pitch=pitch)
+    await communicate.save(filename)
+
+def tts_and_send(chat_id, text, voice_key="nu"):
     try:
+        voice_id, rate, pitch = VOICE_MAP.get(voice_key, VOICE_MAP["nu"])
         fn = f"{uuid.uuid4()}.mp3"
-        tts = gTTS(text=text, lang="vi")
-        tts.save(fn)
+        asyncio.run(_edge_save(text, voice_id, rate, pitch, fn))
         aac = fn.replace(".mp3", ".aac")
         subprocess.run(["ffmpeg","-y","-i",fn,"-c:a","aac",aac])
         os.makedirs("voices", exist_ok=True)
@@ -82,8 +93,10 @@ def handle(chat_id, text):
         send_text(chat_id, reply)
         return
     if text.startswith(".tts"):
+        parts = text.split()
+        voice_key = parts[-1].lower() if len(parts) > 1 else "nu"
         text_tts = last_reply.get(chat_id, "Chưa có nội dung.")
-        tts_and_send(chat_id, text_tts)
+        tts_and_send(chat_id, text_tts, voice_key)
         return
     mode = user_mode.get(chat_id,"trietli")
     reply = ask_ai(mode, text)
