@@ -17,18 +17,22 @@ PROMPTS = {
 }
 
 def ask_gemini(mode, text):
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
+    # Danh sách model ưu tiên mới nhất
+    models = ["gemini-2.0-flash", "gemini-flash-latest", "gemini-1.5-flash-latest"]
     prompt = PROMPTS.get(mode, PROMPTS["trietli"]) + "\nNgười dùng: " + text
-    try:
-        r = requests.post(url, json={"contents":[{"parts":[{"text":prompt}]}]}, timeout=30)
-        data = r.json()
-        print("GEMINI_RESPONSE:", data)
-        if "candidates" not in data:
-            return "⚠️ Lỗi Gemini: " + str(data.get("error", data))
-        return data["candidates"][0]["content"]["parts"][0]["text"]
-    except Exception as e:
-        print("GEMINI_EXCEPTION:", e)
-        return "⚠️ Lỗi kết nối Gemini."
+    for model in models:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_KEY}"
+            r = requests.post(url, json={"contents":[{"parts":[{"text":prompt}]}]}, timeout=30)
+            data = r.json()
+            print(f"GEMINI_{model}:", data)
+            if "candidates" in data:
+                return data["candidates"][0]["content"]["parts"][0]["text"]
+        except Exception as e:
+            print(f"GEMINI_EXCEPTION_{model}:", e)
+    # Nếu tất cả model đều lỗi
+    err = data.get("error", data) if 'data' in locals() else "Không rõ lỗi"
+    return "⚠️ Lỗi Gemini: " + str(err)
 
 def send_text(chat_id, text):
     try:
