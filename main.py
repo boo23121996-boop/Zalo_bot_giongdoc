@@ -5,7 +5,7 @@ from gtts import gTTS
 app = Flask(__name__)
 
 ZALO_BOT_TOKEN = os.environ.get("ZALO_BOT_TOKEN")
-GEMINI_KEY = os.environ.get("GEMINI_KEY")
+OPENROUTER_KEY = os.environ.get("OPENROUTER_KEY")
 
 ZALO_API = f"https://bot-api.zaloplatforms.com/bot{ZALO_BOT_TOKEN}"
 user_mode = {}
@@ -16,23 +16,27 @@ PROMPTS = {
     "nu": "Bạn là cô gái siêu dễ thương, ngọt ngào. Trả lời ngắn, dùng [gasp], [chuckle], emoji 😳✨💖. Xưng em, gọi người dùng là anh."
 }
 
-def ask_gemini(mode, text):
-    # Danh sách model ưu tiên mới nhất
-    models = ["gemini-2.0-flash", "gemini-flash-latest", "gemini-1.5-flash-latest"]
+def ask_ai(mode, text):
+    url = "https://openrouter.ai/api/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {OPENROUTER_KEY}",
+        "Content-Type": "application/json"
+    }
     prompt = PROMPTS.get(mode, PROMPTS["trietli"]) + "\nNgười dùng: " + text
-    for model in models:
-        try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_KEY}"
-            r = requests.post(url, json={"contents":[{"parts":[{"text":prompt}]}]}, timeout=30)
-            data = r.json()
-            print(f"GEMINI_{model}:", data)
-            if "candidates" in data:
-                return data["candidates"][0]["content"]["parts"][0]["text"]
-        except Exception as e:
-            print(f"GEMINI_EXCEPTION_{model}:", e)
-    # Nếu tất cả model đều lỗi
-    err = data.get("error", data) if 'data' in locals() else "Không rõ lỗi"
-    return "⚠️ Lỗi Gemini: " + str(err)
+    body = {
+        "model": "meta-llama/llama-3.3-70b-instruct:free",
+        "messages": [{"role": "user", "content": prompt}]
+    }
+    try:
+        r = requests.post(url, headers=headers, json=body, timeout=40)
+        data = r.json()
+        print("AI_RESPONSE:", data)
+        if "choices" in data:
+            return data["choices"][0]["message"]["content"]
+        return "⚠️ Lỗi AI: " + str(data)
+    except Exception as e:
+        print("AI_EXCEPTION:", e)
+        return "⚠️ Lỗi kết nối AI."
 
 def send_text(chat_id, text):
     try:
@@ -64,7 +68,7 @@ def handle(chat_id, text):
     if text.startswith(".chat"):
         q = text.replace(".chat","").strip()
         mode = user_mode.get(chat_id,"trietli")
-        reply = ask_gemini(mode, q)
+        reply = ask_ai(mode, q)
         last_reply[chat_id] = reply
         send_text(chat_id, reply)
         return
@@ -73,7 +77,7 @@ def handle(chat_id, text):
         tts_and_send(chat_id, text_tts)
         return
     mode = user_mode.get(chat_id,"trietli")
-    reply = ask_gemini(mode, text)
+    reply = ask_ai(mode, text)
     last_reply[chat_id] = reply
     send_text(chat_id, reply)
 
