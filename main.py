@@ -52,6 +52,9 @@ def tts_and_send(chat_id, text):
         tts.save(fn)
         aac = fn.replace(".mp3", ".aac")
         subprocess.run(["ffmpeg","-y","-i",fn,"-c:a","aac",aac])
+        os.makedirs("voices", exist_ok=True)
+        dest = os.path.join("voices", aac)
+        os.replace(aac, dest)
         voice_url = f"{BASE_URL}/voices/{aac}"
         print("VOICE_URL:", voice_url)
         r = requests.post(
