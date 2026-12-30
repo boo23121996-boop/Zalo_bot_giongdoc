@@ -1,15 +1,18 @@
 import os, time, uuid, subprocess, requests
-from flask import Flask, request
+from flask import Flask, request, send_from_directory
 from gtts import gTTS
 
 app = Flask(__name__)
 
 ZALO_BOT_TOKEN = os.environ.get("ZALO_BOT_TOKEN")
 GROQ_KEY = os.environ.get("GROQ_KEY")
+BASE_URL = "https://zalo-bot-giongdoc.onrender.com"
 
 ZALO_API = f"https://bot-api.zaloplatforms.com/bot{ZALO_BOT_TOKEN}"
 user_mode = {}
 last_reply = {}
+
+os.makedirs("voices", exist_ok=True)
 
 PROMPTS = {
     "trietli": "Bạn là kẻ triết lý nhân sinh sâu cay kiểu Madara/Obito/Pain. Trả lời ngắn, lạnh lùng, dùng [sighs], [pause], [sarcastic], [chuckle]. Khinh thường sự yếu đuối.",
@@ -23,11 +26,7 @@ def ask_ai(mode, text):
         "Content-Type": "application/json"
     }
     prompt = PROMPTS.get(mode, PROMPTS["trietli"]) + "\nNgười dùng: " + text
-    models = [
-        "openai/gpt-oss-120b",
-        "llama-3.3-70b-versatile",
-        "llama-3.1-8b-instant"
-    ]
+    models = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
     for m in models:
         body = {"model": m, "messages": [{"role": "user", "content": prompt}]}
         try:
@@ -53,17 +52,11 @@ def tts_and_send(chat_id, text):
         tts.save(fn)
         aac = fn.replace(".mp3", ".aac")
         subprocess.run(["ffmpeg","-y","-i",fn,"-c:a","aac",aac])
-        with open(aac, "rb") as f:
-            up = requests.post(
-                "https://catbox.moe/user/api.php",
-                data={"reqtype": "fileupload"},
-                files={"fileToUpload": f},
-                timeout=60
-            ).text.strip()
-        print("VOICE_URL:", up)
+        voice_url = f"{BASE_URL}/voices/{aac}"
+        print("VOICE_URL:", voice_url)
         r = requests.post(
             f"{ZALO_API}/sendVoice",
-            json={"chat_id": chat_id, "voice_url": up},
+            json={"chat_id": chat_id, "voice_url": voice_url},
             timeout=20
         )
         print("SEND_VOICE_RESP:", r.text)
@@ -100,6 +93,10 @@ def webhook():
     if data and "message" in data and "text" in data["message"]:
         handle(data["message"]["chat"]["id"], data["message"]["text"])
     return "ok", 200
+
+@app.route("/voices/<path:filename>")
+def serve_voice(filename):
+    return send_from_directory("voices", filename)
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT",5000)))
