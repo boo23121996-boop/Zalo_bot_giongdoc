@@ -6,6 +6,7 @@ app = Flask(__name__)
 
 ZALO_BOT_TOKEN = os.environ.get("ZALO_BOT_TOKEN")
 GROQ_KEY = os.environ.get("GROQ_KEY")
+FISH_KEY = "sk-fish-CvsOs6w6SYGhGqmMgURpO4XZghSzjNY0NXBsjSHziQ82GLgVx"
 BASE_URL = "https://zalo-bot-giongdoc.onrender.com"
 
 ZALO_API = f"https://bot-api.zaloplatforms.com/bot{ZALO_BOT_TOKEN}"
@@ -28,14 +29,23 @@ PROMPTS = {
     )
 }
 
-VOICE_MAP = {
-    "md":       ("vi-VN-NamMinhNeural", "+0%",  "-5Hz"),
-    "nu":       ("vi-VN-HoaiMyNeural",  "+0%",  "+0Hz"),
-    "anime":    ("vi-VN-HoaiMyNeural",  "+30%", "+25Hz"),
-    "ma":       ("vi-VN-NamMinhNeural", "-25%", "-20Hz"),
-    "kiemhiep": ("vi-VN-NamMinhNeural", "-15%", "-10Hz"),
-    "hongkong": ("vi-VN-NamMinhNeural", "+15%", "+5Hz"),
-    "madara":   ("vi-VN-NamMinhNeural", "-20%", "-18Hz"),
+# Voice ID Fish Audio
+FISH_VOICES = {
+    "md":       "ccf7d52bfe544b76861e9b11f9c26c7f",
+    "madara":   "ccf7d52bfe544b76861e9b11f9c26c7f",
+    "nu":       "9b69c8742ec945d6b5a84bbba23d1fc4",
+    "nam":      "4d9a765c46a0495c8398568bafdb32d1",
+    "loli":     "9dd2fff027494c5d94f4dd1c095139ee",
+    "trecon":   "71bfcfbcbd664cb9c7c9dc1698601451",
+    "tram":     "456d2e39e0a6429ca30b3b00f8b8e20a",
+    "tho":      "3d1978f54504464b84c08f4fb5f0b242",
+    "cha":      "cb2d7ea8f2904889904ad9cd5462c8cd",
+    "macdinh":  "4d9a765c46a0495c8398568bafdb32d1",
+}
+
+EDGE_VOICES = {
+    "anime": ("vi-VN-HoaiMyNeural", "+30%", "+25Hz"),
+    "ma":    ("vi-VN-NamMinhNeural", "-25%", "-20Hz"),
 }
 
 def ask_ai(mode, text):
@@ -68,17 +78,50 @@ async def _edge_save(text, voice_id, rate, pitch, filename):
     communicate = edge_tts.Communicate(text, voice_id, rate=rate, pitch=pitch)
     await communicate.save(filename)
 
+def fish_tts(text, voice_key, fn):
+    if not FISH_KEY:
+        return False
+    voice_id = FISH_VOICES.get(voice_key)
+    if not voice_id:
+        return False
+    text_clean = re.sub(r"\[[^\]]+\]", "", text).strip()
+    url = "https://api.fish.audio/v1/tts"
+    headers = {
+        "Authorization": f"Bearer {FISH_KEY}",
+        "Content-Type": "application/json",
+        "model": "s3-pro-free"
+    }
+    body = {
+        "text": text_clean,
+        "reference_id": voice_id,
+        "format": "mp3"
+    }
+    try:
+        r = requests.post(url, headers=headers, json=body, timeout=60)
+        print("FISH_STATUS:", r.status_code)
+        if r.status_code == 200 and len(r.content) > 1000:
+            with open(fn, "wb") as f:
+                f.write(r.content)
+            return True
+        print("FISH_ERR:", r.text[:300])
+        return False
+    except Exception as e:
+        print("FISH_EXC:", e)
+        return False
+
 def tts_and_send(chat_id, text, voice_key="nu"):
     try:
-        voice_id, rate, pitch = VOICE_MAP.get(voice_key, VOICE_MAP["nu"])
-        text_clean = re.sub(r"\[[^\]]+\]", "", text).strip()
-        text_clean = text_clean.replace(". ", "... ")
-        text_clean = text_clean.replace("! ", "!... ")
-        text_clean = text_clean.replace("? ", "?... ")
-        text_clean = re.sub(r"\s+", " ", text_clean)
-
         fn = f"{uuid.uuid4()}.mp3"
-        asyncio.run(_edge_save(text_clean, voice_id, rate, pitch, fn))
+        ok = fish_tts(text, voice_key, fn)
+        if not ok:
+            print("Fallback edge-tts...")
+            vkey = "anime" if voice_key in ("nu", "loli", "trecon") else "ma"
+            voice_id, rate, pitch = EDGE_VOICES[vkey]
+            text_clean = re.sub(r"\[[^\]]+\]", "", text).strip()
+            text_clean = text_clean.replace(". ", "... ").replace("! ", "!... ").replace("? ", "?... ")
+            text_clean = re.sub(r"\s+", " ", text_clean)
+            asyncio.run(_edge_save(text_clean, voice_id, rate, pitch, fn))
+
         aac = fn.replace(".mp3", ".aac")
         subprocess.run(["ffmpeg","-y","-i",fn,"-c:a","aac",aac])
         os.makedirs("voices", exist_ok=True)
