@@ -5,7 +5,7 @@ from gtts import gTTS
 app = Flask(__name__)
 
 ZALO_BOT_TOKEN = os.environ.get("ZALO_BOT_TOKEN")
-OPENROUTER_KEY = os.environ.get("OPENROUTER_KEY")
+GROQ_KEY = os.environ.get("GROQ_KEY")
 
 ZALO_API = f"https://bot-api.zaloplatforms.com/bot{ZALO_BOT_TOKEN}"
 user_mode = {}
@@ -17,29 +17,24 @@ PROMPTS = {
 }
 
 def ask_ai(mode, text):
-    url = "https://openrouter.ai/api/v1/chat/completions"
+    url = "https://api.groq.com/openai/v1/chat/completions"
     headers = {
-        "Authorization": f"Bearer {OPENROUTER_KEY}",
+        "Authorization": f"Bearer {GROQ_KEY}",
         "Content-Type": "application/json"
     }
     prompt = PROMPTS.get(mode, PROMPTS["trietli"]) + "\nNgười dùng: " + text
-    models = [
-        "google/gemma-3-27b-it:free",
-        "deepseek/deepseek-chat-v3-0324:free",
-        "qwen/qwen-2.5-72b-instruct:free",
-        "mistralai/mistral-7b-instruct:free"
-    ]
+    models = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
     for m in models:
         body = {"model": m, "messages": [{"role": "user", "content": prompt}]}
         try:
             r = requests.post(url, headers=headers, json=body, timeout=40)
             data = r.json()
-            print(f"AI_RESPONSE_{m}:", data)
+            print(f"GROQ_{m}:", data)
             if "choices" in data:
                 return data["choices"][0]["message"]["content"]
         except Exception as e:
-            print(f"AI_EXC_{m}:", e)
-    return "⚠️ Tất cả model đều lỗi, thử lại sau."
+            print(f"GROQ_EXC_{m}:", e)
+    return "⚠️ Lỗi Groq, thử lại sau."
 
 def send_text(chat_id, text):
     try:
