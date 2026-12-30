@@ -1,4 +1,4 @@
-import os, time, uuid, subprocess, requests, asyncio
+import os, time, uuid, subprocess, requests, asyncio, re
 import edge_tts
 from flask import Flask, request, send_from_directory
 
@@ -20,10 +20,12 @@ PROMPTS = {
 }
 
 VOICE_MAP = {
-    "md":   ("vi-VN-NamMinhNeural", "+0%",  "-2Hz"),
-    "nu":   ("vi-VN-HoaiMyNeural",  "+0%",  "+0Hz"),
-    "cute": ("vi-VN-HoaiMyNeural",  "+25%", "+15Hz"),
-    "tram": ("vi-VN-NamMinhNeural", "-10%", "-10Hz"),
+    "md":       ("vi-VN-NamMinhNeural", "+0%",  "-5Hz"),
+    "nu":       ("vi-VN-HoaiMyNeural",  "+0%",  "+0Hz"),
+    "anime":    ("vi-VN-HoaiMyNeural",  "+30%", "+25Hz"),
+    "ma":       ("vi-VN-NamMinhNeural", "-25%", "-20Hz"),
+    "kiemhiep": ("vi-VN-NamMinhNeural", "-15%", "-10Hz"),
+    "hongkong": ("vi-VN-NamMinhNeural", "+15%", "+5Hz"),
 }
 
 def ask_ai(mode, text):
@@ -59,8 +61,17 @@ async def _edge_save(text, voice_id, rate, pitch, filename):
 def tts_and_send(chat_id, text, voice_key="nu"):
     try:
         voice_id, rate, pitch = VOICE_MAP.get(voice_key, VOICE_MAP["nu"])
+        # 1) Bỏ các thẻ [sighs], [pause]... để khỏi đọc thành chữ
+        text_clean = re.sub(r"\[[^\]]+\]", "", text).strip()
+        # 2) Thêm ngắt quãng để luyến láy hơn
+        text_clean = text_clean.replace(". ", "... ")
+        text_clean = text_clean.replace("! ", "!... ")
+        text_clean = text_clean.replace("? ", "?... ")
+        # 3) Bỏ ký tự lạ, gộp khoảng trắng
+        text_clean = re.sub(r"\s+", " ", text_clean)
+
         fn = f"{uuid.uuid4()}.mp3"
-        asyncio.run(_edge_save(text, voice_id, rate, pitch, fn))
+        asyncio.run(_edge_save(text_clean, voice_id, rate, pitch, fn))
         aac = fn.replace(".mp3", ".aac")
         subprocess.run(["ffmpeg","-y","-i",fn,"-c:a","aac",aac])
         os.makedirs("voices", exist_ok=True)
