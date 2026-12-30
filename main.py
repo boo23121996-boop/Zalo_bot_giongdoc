@@ -1,12 +1,12 @@
 import os, time, uuid, subprocess, requests
 from flask import Flask, request
+from gtts import gTTS
 
 app = Flask(__name__)
 
 ZALO_BOT_TOKEN = os.environ.get("ZALO_BOT_TOKEN")
 ZALO_SECRET = os.environ.get("ZALO_SECRET")
 GEMINI_KEY = os.environ.get("GEMINI_KEY")
-FPT_KEY = os.environ.get("FPT_KEY")
 
 ZALO_API = f"https://bot-api.zaloplatforms.com/bot{ZALO_BOT_TOKEN}"
 user_mode = {}
@@ -26,14 +26,11 @@ def ask_gemini(mode, text):
 def send_text(chat_id, text):
     requests.post(f"{ZALO_API}/sendMessage", json={"chat_id":chat_id,"text":text})
 
-def tts_and_send(chat_id, text, voice):
-    url = "https://api.fpt.ai/hmi/tts/v5"
-    r = requests.post(url, headers={"api-key":FPT_KEY,"speed":"1","voice":voice}, data=text.encode("utf-8"))
-    mp3 = r.json()["async"]
-    time.sleep(4)
+def tts_and_send(chat_id, text):
     fn = f"{uuid.uuid4()}.mp3"
-    subprocess.run(["wget", mp3, "-O", fn])
-    aac = fn.replace(".mp3",".aac")
+    tts = gTTS(text=text, lang="vi")
+    tts.save(fn)
+    aac = fn.replace(".mp3", ".aac")
     subprocess.run(["ffmpeg","-y","-i",fn,"-c:a","aac",aac])
     with open(aac,"rb") as f:
         up = requests.post("https://file.io", files={"file":f}).json()["link"]
@@ -55,10 +52,8 @@ def handle(chat_id, text):
         send_text(chat_id, reply)
         return
     if text.startswith(".tts"):
-        mode = user_mode.get(chat_id,"trietli")
-        voice = "banmai" if mode=="nu" else "leminh"
         text_tts = last_reply.get(chat_id, "Chưa có nội dung.")
-        tts_and_send(chat_id, text_tts, voice)
+        tts_and_send(chat_id, text_tts)
         return
     mode = user_mode.get(chat_id,"trietli")
     reply = ask_gemini(mode, text)
