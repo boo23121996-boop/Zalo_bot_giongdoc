@@ -23,7 +23,11 @@ def ask_ai(mode, text):
         "Content-Type": "application/json"
     }
     prompt = PROMPTS.get(mode, PROMPTS["trietli"]) + "\nNgười dùng: " + text
-    models = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+    models = [
+        "openai/gpt-oss-120b",
+        "llama-3.3-70b-versatile",
+        "llama-3.1-8b-instant"
+    ]
     for m in models:
         body = {"model": m, "messages": [{"role": "user", "content": prompt}]}
         try:
