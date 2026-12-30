@@ -1,21 +1,3 @@
-import os, time, uuid, subprocess, requests
-from flask import Flask, request
-from gtts import gTTS
-
-app = Flask(__name__)
-
-ZALO_BOT_TOKEN = os.environ.get("ZALO_BOT_TOKEN")
-OPENROUTER_KEY = os.environ.get("OPENROUTER_KEY")
-
-ZALO_API = f"https://bot-api.zaloplatforms.com/bot{ZALO_BOT_TOKEN}"
-user_mode = {}
-last_reply = {}
-
-PROMPTS = {
-    "trietli": "Bạn là kẻ triết lý nhân sinh sâu cay kiểu Madara/Obito/Pain. Trả lời ngắn, lạnh lùng, dùng [sighs], [pause], [sarcastic], [chuckle]. Khinh thường sự yếu đuối.",
-    "nu": "Bạn là cô gái siêu dễ thương, ngọt ngào. Trả lời ngắn, dùng [gasp], [chuckle], emoji 😳✨💖. Xưng em, gọi người dùng là anh."
-}
-
 def ask_ai(mode, text):
     url = "https://openrouter.ai/api/v1/chat/completions"
     headers = {
@@ -23,70 +5,27 @@ def ask_ai(mode, text):
         "Content-Type": "application/json"
     }
     prompt = PROMPTS.get(mode, PROMPTS["trietli"]) + "\nNgười dùng: " + text
-    body = {
-        "model": "meta-llama/llama-3.3-70b-instruct:free",
-        "messages": [{"role": "user", "content": prompt}]
-    }
-    try:
-        r = requests.post(url, headers=headers, json=body, timeout=40)
-        data = r.json()
-        print("AI_RESPONSE:", data)
-        if "choices" in data:
-            return data["choices"][0]["message"]["content"]
-        return "⚠️ Lỗi AI: " + str(data)
-    except Exception as e:
-        print("AI_EXCEPTION:", e)
-        return "⚠️ Lỗi kết nối AI."
+    models = [
+        "google/gemma-3-27b-it:free",
+        "deepseek/deepseek-chat-v3-0324:free",
+        "qwen/qwen-2.5-72b-instruct:free",
+        "mistralai/mistral-7b-instruct:free",
+        "meta-llama/llama-3.3-70b-instruct:free"
+    ]
+    for m in models:
+        body = {"model": m, "messages": [{"role": "user", "content": prompt}]}
+        try:
+            r = requests.post(url, headers=headers, json=body, timeout=40)
+            data = r.json()
+            print(f"AI_RESPONSE_{m}:", data)
+            if "choices" in data:
+                return data["choices"][0]["message"]["content"]
+        except Exception as e:
+            print(f"AI_EXC_{m}:", e)
+    return "⚠️ Tất cả model đều lỗi, thử lại sau."
 
 def send_text(chat_id, text):
     try:
         requests.post(f"{ZALO_API}/sendMessage", json={"chat_id":chat_id,"text":text}, timeout=15)
     except Exception as e:
         print("SEND_TEXT_ERR:", e)
-
-def tts_and_send(chat_id, text):
-    try:
-        fn = f"{uuid.uuid4()}.mp3"
-        tts = gTTS(text=text, lang="vi")
-        tts.save(fn)
-        aac = fn.replace(".mp3", ".aac")
-        subprocess.run(["ffmpeg","-y","-i",fn,"-c:a","aac",aac])
-        with open(aac,"rb") as f:
-            up = requests.post("https://file.io", files={"file":f}, timeout=30).json()["link"]
-        requests.post(f"{ZALO_API}/sendVoice", json={"chat_id":chat_id,"voice_url":up}, timeout=15)
-    except Exception as e:
-        print("TTS_ERR:", e)
-
-def handle(chat_id, text):
-    text = text.strip()
-    if text.startswith(".mode"):
-        mode = text.split()[-1].lower()
-        user_mode[chat_id] = mode
-        name = "trietli (Triết lý nhân sinh sâu cay)" if mode=="trietli" else "cute (Nữ siêu dễ thương)"
-        send_text(chat_id, f"Đã bật chế độ: {name}")
-        return
-    if text.startswith(".chat"):
-        q = text.replace(".chat","").strip()
-        mode = user_mode.get(chat_id,"trietli")
-        reply = ask_ai(mode, q)
-        last_reply[chat_id] = reply
-        send_text(chat_id, reply)
-        return
-    if text.startswith(".tts"):
-        text_tts = last_reply.get(chat_id, "Chưa có nội dung.")
-        tts_and_send(chat_id, text_tts)
-        return
-    mode = user_mode.get(chat_id,"trietli")
-    reply = ask_ai(mode, text)
-    last_reply[chat_id] = reply
-    send_text(chat_id, reply)
-
-@app.route("/webhook", methods=["POST"])
-def webhook():
-    data = request.json
-    if data and "message" in data and "text" in data["message"]:
-        handle(data["message"]["chat"]["id"], data["message"]["text"])
-    return "ok", 200
-
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT",5000)))
