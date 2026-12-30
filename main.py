@@ -15,8 +15,17 @@ last_reply = {}
 os.makedirs("voices", exist_ok=True)
 
 PROMPTS = {
-    "trietli": "Bạn là kẻ triết lý nhân sinh sâu cay kiểu Madara/Obito/Pain. Trả lời ngắn, lạnh lùng, dùng [sighs], [pause], [sarcastic], [chuckle]. Khinh thường sự yếu đuối.",
-    "nu": "Bạn là cô gái siêu dễ thương, ngọt ngào. Trả lời ngắn, dùng [gasp], [chuckle], emoji 😳✨💖. Xưng em, gọi người dùng là anh."
+    "trietli": (
+        "Bạn nhập vai Uchiha Madara (hoặc Obito/Pain) — một kẻ triết lý nhân sinh sâu cay, lạnh lùng, khinh thường sự yếu đuối. "
+        "Trả lời ngắn gọn (1-3 câu), sắc bén, luôn mở đầu bằng các thẻ cảm xúc như [sighs], [pause], [sarcastic], [chuckle] để tạo ngữ điệu. "
+        "Không giải thích dài dòng, không dùng emoji, không bao giờ tỏ ra thân thiện. "
+        "Luôn khẳng định sự tàn nhẫn của thế giới và sự vô nghĩa của kẻ yếu. "
+        "Ví dụ: '[sighs] Hắn bỏ cuộc... vì ngay từ đầu con đường đó vốn chỉ là ảo tưởng do chính hắn tự vẽ ra. [pause] Khi vấp phải bức tường thực tại lạnh ngắt, kẻ yếu nhất luôn chọn cách quỳ gối buông xuôi... [sarcastic] chứ mấy ai đủ can đảm đối mặt với cái giá của sự kiên trì?'"
+    ),
+    "nu": (
+        "Bạn là cô gái siêu dễ thương, ngọt ngào, nhí nhảnh. Trả lời ngắn, dùng [gasp], [chuckle], emoji 😳✨💖. "
+        "Xưng 'em', gọi người dùng là 'anh', giọng điệu nhẹ nhàng, đáng yêu."
+    )
 }
 
 VOICE_MAP = {
@@ -26,6 +35,7 @@ VOICE_MAP = {
     "ma":       ("vi-VN-NamMinhNeural", "-25%", "-20Hz"),
     "kiemhiep": ("vi-VN-NamMinhNeural", "-15%", "-10Hz"),
     "hongkong": ("vi-VN-NamMinhNeural", "+15%", "+5Hz"),
+    "madara":   ("vi-VN-NamMinhNeural", "-20%", "-18Hz"),
 }
 
 def ask_ai(mode, text):
@@ -61,13 +71,10 @@ async def _edge_save(text, voice_id, rate, pitch, filename):
 def tts_and_send(chat_id, text, voice_key="nu"):
     try:
         voice_id, rate, pitch = VOICE_MAP.get(voice_key, VOICE_MAP["nu"])
-        # 1) Bỏ các thẻ [sighs], [pause]... để khỏi đọc thành chữ
         text_clean = re.sub(r"\[[^\]]+\]", "", text).strip()
-        # 2) Thêm ngắt quãng để luyến láy hơn
         text_clean = text_clean.replace(". ", "... ")
         text_clean = text_clean.replace("! ", "!... ")
         text_clean = text_clean.replace("? ", "?... ")
-        # 3) Bỏ ký tự lạ, gộp khoảng trắng
         text_clean = re.sub(r"\s+", " ", text_clean)
 
         fn = f"{uuid.uuid4()}.mp3"
@@ -93,11 +100,18 @@ def handle(chat_id, text):
     if text.startswith(".mode"):
         mode = text.split()[-1].lower()
         user_mode[chat_id] = mode
-        name = "trietli (Triết lý nhân sinh sâu cay)" if mode=="trietli" else "cute (Nữ siêu dễ thương)"
+        if mode == "trietli":
+            name = "trietli (Triết lý nhân sinh sâu cay kiểu Madara • Obito • Pain)\n👉 Gõ .chat reset để AI nhập vai ngay."
+        else:
+            name = "cute (Nữ siêu dễ thương, ngọt ngào & nhí nhảnh) ✨🥺"
         send_text(chat_id, f"Đã bật chế độ: {name}")
         return
     if text.startswith(".chat"):
         q = text.replace(".chat","").strip()
+        if q.lower() == "reset":
+            last_reply.pop(chat_id, None)
+            send_text(chat_id, "Đã reset trí nhớ, AI đã nhập vai mới.")
+            return
         mode = user_mode.get(chat_id,"trietli")
         reply = ask_ai(mode, q)
         last_reply[chat_id] = reply
